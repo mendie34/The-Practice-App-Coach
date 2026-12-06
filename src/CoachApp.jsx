@@ -140,7 +140,12 @@ const headerBtnStyle = {
   color: COLORS.creamDim,
   fontFamily: SYS_FONT,
   fontSize: 10,
-  padding: "4px 7px",
+  lineHeight: 1,
+  height: 24,
+  padding: "0 8px",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
   borderRadius: 6,
   cursor: "pointer",
 };
@@ -300,12 +305,25 @@ function CoachHeader({ screen, backTarget, onHome, onSettings, onBack }) {
   return (
     <div
       className="no-print"
-      style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 14, gap: 8 }}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 8,
+        position: "sticky",
+        top: 0,
+        zIndex: 40,
+        background: COLORS.turfDark,
+        margin: "-16px 0 8px",
+        paddingTop: 16,
+        paddingBottom: 8,
+        borderBottom: `1px solid ${COLORS.creamDim}1a`,
+      }}
     >
       <div onClick={onHome} style={{ display: "flex", alignItems: "center", gap: 7, cursor: "pointer" }}>
         <img src={LOGO_SRC} alt="" style={{ width: 20, height: 20, flexShrink: 0 }} />
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <div style={{ fontFamily: SYS_FONT, fontSize: 19, letterSpacing: 0.5, lineHeight: 1, color: COLORS.cream }}>
+          <div style={{ fontFamily: SYS_FONT, fontSize: 16, letterSpacing: 0.5, lineHeight: 1, whiteSpace: "nowrap", color: COLORS.cream }}>
             THE PRACTICE APP
           </div>
           <CoachBadge />

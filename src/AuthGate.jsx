@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import CoachApp, { COLORS, FONT_IMPORT, LOGO_SRC, LOGO_COACH_SRC, Card, SectionLabel } from "./CoachApp.jsx";
+import InstallBanner from "./InstallBanner.jsx";
 import { watchAuthState, signUp, signIn, signOutUser, getCoachProfile, saveCoachProfile } from "./storage.js";
 
 const AUTH_ERROR_MESSAGES = {
@@ -283,12 +284,22 @@ export default function AuthGate() {
   }
 
   if (authState === "signedOut") {
-    return <AuthScreen mode={mode} setMode={setMode} onSubmit={handleAuthSubmit} submitting={submitting} error={authError} />;
+    return (
+      <>
+        <AuthScreen mode={mode} setMode={setMode} onSubmit={handleAuthSubmit} submitting={submitting} error={authError} />
+        <InstallBanner />
+      </>
+    );
   }
 
   if (authState === "needsProfile") {
     return <CoachProfileSetup email={user.email} onComplete={handleProfileComplete} />;
   }
 
-  return <CoachApp uid={user.uid} profile={profile} onSignOut={handleSignOut} />;
+  return (
+    <>
+      <CoachApp uid={user.uid} profile={profile} onSignOut={handleSignOut} />
+      <InstallBanner />
+    </>
+  );
 }
