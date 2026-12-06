@@ -152,7 +152,7 @@ export async function removeFromRoster(playerId, coachId) {
 // The subset of the player app's APP_DATA_KEYS that the coach-side stats screens need. Kept as
 // its own list (rather than importing the player app's) since the two apps are separate repos —
 // see realStats.js for how each key's raw JSON string gets turned into stats.
-const PLAYER_STATS_KEYS = ["golf:sessions", "tee:sessions", "shortgame:sessions", "putting:sessions"];
+const PLAYER_STATS_KEYS = ["golf:sessions", "tee:sessions", "shortgame:sessions", "putting:sessions", "range:nineBallSessions"];
 
 function playerAppDataDocRef(playerId, key) {
   return doc(db, "users", playerId, "appData", key);

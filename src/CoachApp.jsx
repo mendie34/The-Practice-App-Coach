@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { BarChart, Bar, Cell, LabelList, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
+import ReferScreen from "./ReferScreen.jsx";
 import { watchCoachLinks, approveLink, declineLink, removeFromRoster } from "./storage.js";
 import { usePlayerStats, usePlayerStatsMap, EMPTY_STATS } from "./realStats.js";
 
@@ -210,6 +211,13 @@ function RangeIcon({ size = 18 }) {
       <circle cx="12" cy="12" r="10" />
       <circle cx="12" cy="12" r="6" />
       <circle cx="12" cy="12" r="2" />
+    </svg>
+  );
+}
+function NineBallIcon({ size = 18 }) {
+  return (
+    <svg {...iconSvgProps(size)}>
+      {[5, 12, 19].flatMap((x) => [5, 12, 19].map((y) => <circle key={`${x}-${y}`} cx={x} cy={y} r="2" />))}
     </svg>
   );
 }
@@ -440,6 +448,7 @@ function DashboardScreen({
   onToggleCompareSelect,
   onCancelCompare,
   onConfirmCompare,
+  onOpenRefer,
 }) {
   const bothEmpty = requests.length === 0 && roster.length === 0;
 
@@ -451,6 +460,19 @@ function DashboardScreen({
           {compareMode ? `Select up to ${MAX_COMPARE} players` : "Your players"}
         </div>
       </div>
+
+      {!compareMode && (
+        <Card
+          onClick={onOpenRefer}
+          style={{ marginBottom: 16, cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center", border: `1px solid ${COLORS.fairway}88` }}
+        >
+          <div>
+            <div style={{ fontFamily: SYS_FONT, fontWeight: 700, fontSize: 14, letterSpacing: 0.5, color: COLORS.cream }}>Refer a player</div>
+            <div style={{ fontFamily: SYS_FONT, fontSize: 11, color: COLORS.creamDim, marginTop: 2 }}>They save £5 a year, you earn £5</div>
+          </div>
+          <div style={{ fontFamily: SYS_FONT, fontSize: 18, color: COLORS.fairway }}>›</div>
+        </Card>
+      )}
 
       {bothEmpty && (
         <EmptyState
@@ -695,9 +717,20 @@ const PUTT_BANDS = ["3-5ft", "5-7ft", "7-10ft"];
 // player's numbers on the same footing.
 const BASELINE_LABEL = "PGA TOUR";
 
+// 9-ball game colours. A round is out of 18 (9 shots x 2); the bands match the player app's
+// verdicts (14+ excellent, 10+ solid). Per-shot averages (0-2) use the player app's bands too.
+function nineBallRag(total) {
+  return total >= 14 ? COLORS.fairwayLight : total >= 10 ? COLORS.sand : COLORS.flag;
+}
+function nineBallShotRag(avg) {
+  return avg >= 1.3 ? COLORS.fairwayLight : avg >= 0.9 ? COLORS.sand : COLORS.flag;
+}
+const fmtDay = (d) => new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
 // Order here matches the "All stats" list order below.
 const SECTION_META = [
   { key: "range", label: "RANGE", metricType: "sg", Icon: RangeIcon },
+  { key: "nineBall", label: "9-BALL GAME", metricType: "score", Icon: NineBallIcon },
   { key: "teeAccuracy", label: "TEE ACCURACY", metricType: "pct", Icon: TeeAccuracyIcon },
   { key: "shortGame", label: "SHORT GAME", metricType: "sg", Icon: ShortGameIcon },
   { key: "puttingPractice", label: "PUTTING — PRACTICE", metricType: "sg", Icon: PuttingIcon },
@@ -717,7 +750,23 @@ function buildSampleStats(player) {
   const puttBuckets = PUTT_BANDS.map((label) => ({ label, count: countVal(6, 24), avgSG: sgVal(0.4, -0.03) }));
   const teeClubs = TEE_CLUBS.map((club) => ({ club, hitPct: pctVal(40, 90), count: countVal(5, 18) }));
 
+  const nbAvg = (lo, hi) => Number((lo + rng() * (hi - lo)).toFixed(2));
+  const nbRows = (labels, count) => labels.map((label) => ({ label, count: countVal(...count), avg: nbAvg(0.6, 1.7) }));
+  const nbRounds = countVal(4, 16);
+  const nineBall = {
+    sessionCount: nbRounds,
+    avgScore: Number((9 + rng() * 6).toFixed(1)),
+    bestScore: countVal(13, 17),
+    onTargetPct: pctVal(35, 70),
+    trendDelta: Number(((rng() - 0.4) * 3).toFixed(1)),
+    byType: nbRows(["Tee shots", "Irons", "Wedges"], [nbRounds * 3, nbRounds * 3]),
+    byClub: nbRows(["Driver", "Fairway wood", "Hybrid", "Long iron", "Mid iron"], [nbRounds, nbRounds * 2]),
+    byGoal: nbRows(["Fairway", "Fade it", "Straight", "Draw it", "Left flag", "Front flag", "Right flag", "Back flag", "Wedge 50-79 yds", "Wedge 80-120 yds"], [Math.max(2, nbRounds - 2), nbRounds + 2]),
+    recent: Array.from({ length: Math.min(nbRounds, 8) }, (_, i) => ({ date: daysAgoIso(i * 5 + 1), total: countVal(8, 16) })),
+  };
+
   return {
+    nineBall,
     range: { sessionCount: countVal(8, 30), overallAvgSG: avgOf(rangeBuckets, "avgSG"), trendDelta: trend(), buckets: rangeBuckets },
     teeAccuracy: {
       sessionCount: countVal(6, 20),
@@ -745,6 +794,14 @@ function buildGlanceRows(stats) {
       metric: formatSG(stats.range.overallAvgSG),
       metricColor: sgRagColor(stats.range.overallAvgSG),
       trend: trendMark(stats.range.trendDelta, 0.03),
+    },
+    {
+      key: "nineBall",
+      label: "9-Ball Game",
+      sessions: stats.nineBall.sessionCount,
+      metric: `${stats.nineBall.avgScore}/18`,
+      metricColor: nineBallRag(stats.nineBall.avgScore),
+      trend: trendMark(stats.nineBall.trendDelta, 0.5),
     },
     {
       key: "teeAccuracy",
@@ -938,8 +995,9 @@ function PlayerOverviewScreen({ player, onOpenSection, onRemoveFromRoster, previ
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {SECTION_META.map((s) => {
           const sStats = stats[s.key];
-          const metric = s.metricType === "pct" ? `${sStats.overallHitPct}%` : formatSG(sStats.overallAvgSG);
-          const color = s.metricType === "pct" ? ratingRagColor(sStats.overallHitPct / 20) : sgRagColor(sStats.overallAvgSG);
+          const isScore = s.metricType === "score";
+          const metric = isScore ? `${sStats.avgScore}/18` : s.metricType === "pct" ? `${sStats.overallHitPct}%` : formatSG(sStats.overallAvgSG);
+          const color = isScore ? nineBallRag(sStats.avgScore) : s.metricType === "pct" ? ratingRagColor(sStats.overallHitPct / 20) : sgRagColor(sStats.overallAvgSG);
           return (
             <Card
               key={s.key}
@@ -951,7 +1009,7 @@ function PlayerOverviewScreen({ player, onOpenSection, onRemoveFromRoster, previ
                 <div>
                   <div style={{ fontFamily: SYS_FONT, fontWeight: 700, fontSize: 14, letterSpacing: 0.5, color: COLORS.cream }}>{s.label}</div>
                   <div style={{ fontFamily: SYS_FONT, fontSize: 10, color: COLORS.creamDim, marginTop: 2 }}>
-                    {sStats.sessionCount} sessions
+                    {sStats.sessionCount} {isScore ? "rounds" : "sessions"}
                   </div>
                 </div>
               </div>
@@ -1075,6 +1133,62 @@ function StatInsightCard({ title, subtitle, rows }) {
   );
 }
 
+function NineBallSection({ player, s, meta }) {
+  const bars = (rows) =>
+    [...rows]
+      .sort((a, b) => b.avg - a.avg)
+      .map((r) => ({ label: r.label, sub: `${r.count} ${r.count === 1 ? "shot" : "shots"}`, valueText: r.avg.toFixed(2), valueColor: nineBallShotRag(r.avg) }));
+  const trend = trendMark(s.trendDelta, 0.5);
+  return (
+    <div>
+      <div style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 12 }}>
+        <IconChip Icon={meta.Icon} size={40} />
+        <div>
+          <SectionLabel>{player.playerName.toUpperCase()}</SectionLabel>
+          <div style={PAGE_TITLE}>{meta.label}</div>
+        </div>
+      </div>
+
+      <Card style={{ marginBottom: 14 }}>
+        <SectionLabel>Overview</SectionLabel>
+        <div style={{ fontFamily: SYS_FONT, fontSize: 10, color: COLORS.creamDim, marginTop: 2 }}>
+          Nine shots a round: 3 tee, 3 iron, 3 wedge. 2 = on target · 1 = playable · 0 = trouble
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+          <StatBox label="ROUNDS" value={s.sessionCount} />
+          <StatBox label="AVG SCORE" value={s.sessionCount ? `${s.avgScore}/18` : "—"} valueColor={s.sessionCount ? nineBallRag(s.avgScore) : undefined} />
+        </div>
+        <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+          <StatBox label="BEST ROUND" value={s.sessionCount ? `${s.bestScore}/18` : "—"} />
+          <StatBox label="ON TARGET" value={s.sessionCount ? `${s.onTargetPct}%` : "—"} />
+        </div>
+        {s.sessionCount > 1 && (
+          <div style={{ fontFamily: SYS_FONT, fontSize: 11, color: trend.color, marginTop: 10 }}>
+            {trend.icon} {Math.abs(s.trendDelta) < 0.5 ? "Scores steady" : `Scores ${s.trendDelta > 0 ? "up" : "down"} ${Math.abs(s.trendDelta).toFixed(1)} points, recent rounds vs earlier`}
+          </div>
+        )}
+      </Card>
+
+      {s.sessionCount === 0 ? (
+        <div style={{ fontFamily: SYS_FONT, fontSize: 12, color: COLORS.creamDim }}>
+          {player.playerName.split(" ")[0]} hasn't played a 9-ball round yet.
+        </div>
+      ) : (
+        <>
+          <StatInsightCard title="By shot type" subtitle="Average points per shot (0 to 2)" rows={bars(s.byType)} />
+          {s.byClub.length > 0 && <StatInsightCard title="By club" subtitle="Tee clubs and irons" rows={bars(s.byClub)} />}
+          {s.byGoal.length > 0 && <StatInsightCard title="By target" subtitle="Shot asked for, best to worst" rows={bars(s.byGoal)} />}
+          <StatInsightCard
+            title="Recent rounds"
+            subtitle="Newest first"
+            rows={s.recent.map((r) => ({ label: fmtDay(r.date), sub: "", valueText: `${r.total}/18`, valueColor: nineBallRag(r.total) }))}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 function PlayerSectionScreen({ player, sectionKey, previewMode }) {
   const { stats: realStats } = usePlayerStats(previewMode ? null : player.id);
   const stats = previewMode ? buildSampleStats(player) : realStats;
@@ -1085,6 +1199,10 @@ function PlayerSectionScreen({ player, sectionKey, previewMode }) {
   let overviewColor = COLORS.cream;
   let bucketRows = [];
   let bucketSubtitle = "";
+
+  if (sectionKey === "nineBall") {
+    return <NineBallSection player={player} s={s} meta={meta} />;
+  }
 
   if (sectionKey === "range") {
     overviewMetric = formatSG(s.overallAvgSG);
@@ -1131,7 +1249,7 @@ function PlayerSectionScreen({ player, sectionKey, previewMode }) {
 
       <Card style={{ marginBottom: 14 }}>
         <SectionLabel>Overview</SectionLabel>
-        {meta.metricType !== "pct" && (
+        {meta.metricType === "sg" && (
           <div style={{ fontFamily: SYS_FONT, fontSize: 10, color: COLORS.creamDim, marginTop: 2 }}>
             vs {BASELINE_LABEL} baseline
           </div>
@@ -1175,7 +1293,7 @@ const COMPARE_BASELINE_OPTIONS = [
   { key: "30", label: "30 HCP", offset: 0.5 },
 ];
 
-function CompareTooltip({ active, payload, isPct }) {
+function CompareTooltip({ active, payload, isPct, isScore }) {
   if (!active || !payload || !payload.length) return null;
   const p = payload[0];
   return (
@@ -1190,12 +1308,12 @@ function CompareTooltip({ active, payload, isPct }) {
         color: COLORS.cream,
       }}
     >
-      {p.payload.fullName}: {isPct ? `${p.value}%` : formatSG(p.value)}
+      {p.payload.fullName}: {isPct ? `${p.value}%` : isScore ? `${p.value}/18` : formatSG(p.value)}
     </div>
   );
 }
 
-function CompareBarChart({ title, subtitle, data, isPct, Icon }) {
+function CompareBarChart({ title, subtitle, data, isPct, isScore, Icon }) {
   return (
     <Card style={{ marginBottom: 14 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1216,19 +1334,19 @@ function CompareBarChart({ title, subtitle, data, isPct, Icon }) {
               tickLine={false}
             />
             <YAxis
-              domain={isPct ? [0, 100] : ["dataMin - 0.05", "dataMax + 0.05"]}
-              tickFormatter={(v) => (isPct ? `${v}%` : v.toFixed(2))}
+              domain={isPct ? [0, 100] : isScore ? [0, 18] : ["dataMin - 0.05", "dataMax + 0.05"]}
+              tickFormatter={(v) => (isPct ? `${v}%` : isScore ? v : v.toFixed(2))}
               tick={{ fill: COLORS.creamDim, fontFamily: SYS_FONT, fontSize: 10 }}
               axisLine={false}
               tickLine={false}
               width={44}
             />
-            <Tooltip content={<CompareTooltip isPct={isPct} />} cursor={{ fill: `${COLORS.creamDim}11` }} />
+            <Tooltip content={<CompareTooltip isPct={isPct} isScore={isScore} />} cursor={{ fill: `${COLORS.creamDim}11` }} />
             <Bar dataKey="value" radius={[4, 4, 0, 0]}>
               <LabelList
                 dataKey="value"
                 position="top"
-                formatter={(v) => (isPct ? `${v}%` : formatSG(v))}
+                formatter={(v) => (isPct ? `${v}%` : isScore ? v : formatSG(v))}
                 style={{ fontFamily: SYS_FONT, fontSize: 10, fill: COLORS.cream }}
               />
               {data.map((d, i) => (
@@ -1268,6 +1386,9 @@ function CompareResultsScreen({ roster, selected, previewMode }) {
   function chartDataFor(sectionKey, isPct) {
     return compareEntries.map((e) => {
       const s = e.stats[sectionKey];
+      if (sectionKey === "nineBall") {
+        return { name: e.player.playerName.split(" ")[0], fullName: e.player.playerName, value: s.sessionCount ? s.avgScore : 0, color: e.color };
+      }
       // Tee Accuracy is measured performance (fairways hit), not strokes gained, so it doesn't
       // move when the baseline changes — only the SG-based sections do.
       const value = isPct ? s.overallHitPct : Number((s.overallAvgSG + baselineOption.offset).toFixed(2));
@@ -1298,7 +1419,7 @@ function CompareResultsScreen({ roster, selected, previewMode }) {
       <Card style={{ marginBottom: 18 }}>
         <SectionLabel>BASELINE</SectionLabel>
         <div style={{ fontFamily: SYS_FONT, fontSize: 10, color: COLORS.creamDim, marginTop: 2 }}>
-          Applies to every player here — doesn't affect Tee Accuracy, which isn't strokes-gained based
+          Applies to every player here — doesn't affect Tee Accuracy or the 9-ball game, which aren't strokes-gained based
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 6, marginTop: 10 }}>
           {COMPARE_BASELINE_OPTIONS.map((b) => (
@@ -1328,9 +1449,10 @@ function CompareResultsScreen({ roster, selected, previewMode }) {
           key={s.key}
           title={s.label}
           Icon={s.Icon}
-          subtitle={s.metricType === "pct" ? "% fairways hit" : `Avg strokes gained vs ${baselineOption.label}`}
+          subtitle={s.metricType === "score" ? "Average round score out of 18" : s.metricType === "pct" ? "% fairways hit" : `Avg strokes gained vs ${baselineOption.label}`}
           data={chartDataFor(s.key, s.metricType === "pct")}
           isPct={s.metricType === "pct"}
+          isScore={s.metricType === "score"}
         />
       ))}
 
@@ -1346,7 +1468,7 @@ const LEADERBOARD_TABS = [
   { key: "overall", label: "OVERALL" },
   ...SECTION_META.map((m) => ({
     key: m.key,
-    label: { range: "RANGE", teeAccuracy: "TEE ACC.", shortGame: "SHORT GAME", puttingPractice: "PUTT PRACTICE", puttingCourse: "PUTT COURSE" }[m.key],
+    label: { range: "RANGE", nineBall: "9-BALL", teeAccuracy: "TEE ACC.", shortGame: "SHORT GAME", puttingPractice: "PUTT PRACTICE", puttingCourse: "PUTT COURSE" }[m.key],
     metricType: m.metricType,
   })),
 ];
@@ -1363,6 +1485,7 @@ function leaderboardValue(stats, tabKey) {
   }
   const sec = stats[tabKey];
   if (!sec || !sec.sessionCount) return { value: null, sessions: 0 };
+  if (tabKey === "nineBall") return { value: sec.avgScore, sessions: sec.sessionCount };
   return { value: tabKey === "teeAccuracy" ? sec.overallHitPct : sec.overallAvgSG, sessions: sec.sessionCount };
 }
 
@@ -1371,6 +1494,7 @@ function LeaderboardScreen({ roster, previewMode }) {
   const playerIds = useMemo(() => roster.map((p) => p.id), [roster]);
   const { statsById } = usePlayerStatsMap(previewMode ? [] : playerIds);
   const isPct = tabKey === "teeAccuracy";
+  const isScore = tabKey === "nineBall";
 
   const rows = roster
     .map((player) => {
@@ -1419,6 +1543,8 @@ function LeaderboardScreen({ roster, previewMode }) {
         <div style={{ fontFamily: SYS_FONT, fontSize: 10, color: COLORS.creamDim, marginTop: 4 }}>
           {tabKey === "overall"
             ? `Mean of each player's SG categories · vs ${BASELINE_LABEL}`
+            : isScore
+            ? "Average round score out of 18 (not strokes gained)"
             : isPct
             ? "Fairways hit % (not strokes gained)"
             : `Average SG per shot · vs ${BASELINE_LABEL}`}
@@ -1432,7 +1558,7 @@ function LeaderboardScreen({ roster, previewMode }) {
       <Card style={{ padding: "4px 14px" }}>
         {rows.map((r, i) => {
           const hasValue = r.value !== null;
-          const color = !hasValue ? COLORS.creamDim : isPct ? ratingRagColor(r.value / 20) : sgRagColor(r.value);
+          const color = !hasValue ? COLORS.creamDim : isScore ? nineBallRag(r.value) : isPct ? ratingRagColor(r.value / 20) : sgRagColor(r.value);
           return (
             <div
               key={r.player.id}
@@ -1477,11 +1603,11 @@ function LeaderboardScreen({ roster, previewMode }) {
                   {r.player.playerName}
                 </div>
                 <div style={{ fontFamily: SYS_FONT, fontSize: 10, color: COLORS.creamDim, marginTop: 2 }}>
-                  {hasValue ? `${r.sessions} sess.` : "No sessions yet"}
+                  {hasValue ? `${r.sessions} ${isScore ? "rounds" : "sess."}` : isScore ? "No rounds yet" : "No sessions yet"}
                 </div>
               </div>
               <div style={{ fontFamily: SYS_FONT, fontWeight: 700, fontSize: 18, color }}>
-                {hasValue ? (isPct ? `${r.value}%` : formatSG(r.value)) : "—"}
+                {hasValue ? (isScore ? `${r.value}/18` : isPct ? `${r.value}%` : formatSG(r.value)) : "—"}
               </div>
             </div>
           );
@@ -1608,6 +1734,7 @@ export default function CoachApp({ uid, profile, onSignOut }) {
     compare: "dashboard",
     leaderboard: "dashboard",
     settings: "dashboard",
+    refer: "dashboard",
   };
 
   useEffect(() => {
@@ -1760,6 +1887,7 @@ export default function CoachApp({ uid, profile, onSignOut }) {
             onToggleCompareSelect={handleToggleCompareSelect}
             onCancelCompare={handleCancelCompare}
             onConfirmCompare={handleConfirmCompare}
+            onOpenRefer={() => setScreen("refer")}
           />
         )}
 
@@ -1785,6 +1913,8 @@ export default function CoachApp({ uid, profile, onSignOut }) {
         )}
 
         {screen === "leaderboard" && <LeaderboardScreen roster={displayedRoster} previewMode={previewMode} />}
+
+        {screen === "refer" && <ReferScreen coachId={uid} profile={profile} logoSrc={LOGO_SRC} />}
 
         {screen === "settings" && (
           <SettingsScreen profile={profile} onSignOut={onSignOut} previewMode={previewMode} onExitPreview={handleExitPreview} onBack={() => setScreen("dashboard")} />

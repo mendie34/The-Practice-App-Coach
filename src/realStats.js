@@ -148,6 +148,7 @@ function byDate(sessions) {
 
 const EMPTY_SG_SECTION = { sessionCount: 0, overallAvgSG: 0, trendDelta: 0, buckets: [] };
 const EMPTY_TEE_SECTION = { sessionCount: 0, overallHitPct: 0, trendDelta: 0, clubs: [] };
+const EMPTY_NINE_BALL_SECTION = { sessionCount: 0, avgScore: 0, bestScore: 0, onTargetPct: 0, trendDelta: 0, byType: [], byClub: [], byGoal: [], recent: [] };
 
 function computeRangeStats(sessions) {
   if (!sessions.length) return EMPTY_SG_SECTION;
@@ -263,6 +264,54 @@ function computePuttingCourseStats(sessions) {
   };
 }
 
+// ===== The 9-ball game: nine shots a round (3 tee, 3 iron, 3 wedge), each scored 2 on target /
+// 1 playable / 0 trouble, so a round is out of 18. Stored by the player app under
+// "range:nineBallSessions" as [{ date, total, shots: [{ type, club, goal | yds, score }] }].
+function nineBallBreakdown(shots, keyOf) {
+  const map = {};
+  shots.forEach((sh) => {
+    const k = keyOf(sh);
+    if (!map[k]) map[k] = { label: k, total: 0, count: 0 };
+    map[k].total += sh.score;
+    map[k].count += 1;
+  });
+  return Object.values(map).map((r) => ({ label: r.label, count: r.count, avg: Number((r.total / r.count).toFixed(2)) }));
+}
+const NINE_BALL_TYPE_LABELS = { tee: "Tee shots", iron: "Irons", wedge: "Wedges" };
+
+function computeNineBallStats(sessions) {
+  const rounds = byDate(
+    sessions
+      .filter((s) => s && Array.isArray(s.shots))
+      .map((s) => {
+        const played = s.shots.filter((sh) => sh && typeof sh.score === "number");
+        return { date: s.date, played, total: played.reduce((a, sh) => a + sh.score, 0) };
+      })
+      .filter((s) => s.played.length > 0)
+  );
+  if (!rounds.length) return EMPTY_NINE_BALL_SECTION;
+  const all = rounds.flatMap((r) => r.played);
+  const totals = rounds.map((r) => r.total);
+  const tee = all.filter((sh) => sh.type === "tee");
+  const iron = all.filter((sh) => sh.type === "iron");
+  const wedge = all.filter((sh) => sh.type === "wedge");
+  return {
+    sessionCount: rounds.length,
+    avgScore: Number(avg(totals).toFixed(1)),
+    bestScore: Math.max(...totals),
+    onTargetPct: Math.round((all.filter((sh) => sh.score === 2).length / all.length) * 100),
+    trendDelta: trendDeltaOf(rounds, (r) => r.total),
+    byType: nineBallBreakdown(all, (sh) => NINE_BALL_TYPE_LABELS[sh.type] || "Other"),
+    byClub: nineBallBreakdown(all.filter((sh) => sh.type !== "wedge" && sh.club), (sh) => sh.club),
+    byGoal: [
+      ...nineBallBreakdown(tee.filter((sh) => sh.goal), (sh) => sh.goal),
+      ...nineBallBreakdown(iron.filter((sh) => sh.goal), (sh) => sh.goal),
+      ...nineBallBreakdown(wedge.filter((sh) => typeof sh.yds === "number"), (sh) => (sh.yds < 80 ? "Wedge 50-79 yds" : "Wedge 80-120 yds")),
+    ],
+    recent: [...rounds].reverse().slice(0, 8).map((r) => ({ date: r.date, total: r.total })),
+  };
+}
+
 function safeParse(raw) {
   if (!raw) return [];
   try {
@@ -297,16 +346,18 @@ export function computeStatsFromAppData(appData) {
   const allPutting = safeParse(appData["putting:sessions"]);
   const puttingPractice = allPutting.filter((s) => s.type !== "course");
   const puttingCourse = allPutting.filter((s) => s.type === "course");
+  const nineBallSessions = safeParse(appData["range:nineBallSessions"]);
 
   // Most recent session across EVERY practice mode, not just one section — this is what powers
   // the dashboard roster tile's "last logged" date + RAG status (CoachApp.jsx's PlayerBlock),
   // since a coach wants to know the player is active at all, not just active in one section.
-  const lastSessionMs = [golfSessions, teeSessions, shortGameSessions, allPutting]
+  const lastSessionMs = [golfSessions, teeSessions, shortGameSessions, allPutting, nineBallSessions]
     .map(latestSessionTime)
     .reduce((latest, t) => (t !== null && (latest === null || t > latest) ? t : latest), null);
 
   return {
     range: computeRangeStats(golfSessions),
+    nineBall: computeNineBallStats(nineBallSessions),
     teeAccuracy: computeTeeAccuracyStats(teeSessions),
     shortGame: computeShortGameStats(shortGameSessions),
     puttingPractice: computePuttingPracticeStats(puttingPractice),
@@ -317,6 +368,7 @@ export function computeStatsFromAppData(appData) {
 
 export const EMPTY_STATS = {
   range: EMPTY_SG_SECTION,
+  nineBall: EMPTY_NINE_BALL_SECTION,
   teeAccuracy: EMPTY_TEE_SECTION,
   shortGame: EMPTY_SG_SECTION,
   puttingPractice: EMPTY_SG_SECTION,
