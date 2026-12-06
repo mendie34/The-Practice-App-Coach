@@ -262,7 +262,8 @@ export default function ReferScreen({ coachId, profile, logoSrc }) {
     const field = { width: "100%", background: C.bg, border: `1px solid ${C.dim}55`, borderRadius: 8, color: C.cream, fontFamily: SYS, fontSize: 14, padding: "10px 12px", marginTop: 6 };
     return (
       <div style={{ fontFamily: SYS }}>
-        <div style={{ fontSize: 24, color: C.cream, letterSpacing: 1 }}>EMAIL INVITE</div>
+        <div style={{ ...label, textTransform: "uppercase" }}>REFER A PLAYER</div>
+        <div style={{ fontSize: 24, color: C.cream, letterSpacing: 1, lineHeight: 1.1, marginTop: 2, textTransform: "uppercase" }}>EMAIL INVITE</div>
         <div style={{ ...body, color: C.dim, marginTop: 4 }}>Ready to send. Edit anything you like.</div>
         <div style={panel}>
           <div style={label}>SUBJECT</div>
@@ -283,7 +284,8 @@ export default function ReferScreen({ coachId, profile, logoSrc }) {
 
   return (
     <div style={{ fontFamily: SYS }}>
-      <div style={{ fontSize: 24, color: C.cream, letterSpacing: 1 }}>REFER A PLAYER</div>
+      <div style={{ ...label, textTransform: "uppercase" }}>REFERRALS</div>
+      <div style={{ fontSize: 24, color: C.cream, letterSpacing: 1, lineHeight: 1.1, marginTop: 2, textTransform: "uppercase" }}>REFER A PLAYER</div>
       <div style={{ ...body, color: C.dim, marginTop: 4 }}>Your players save £5 a year. You earn £5 per qualifying player.</div>
 
       <div style={{ ...panel, textAlign: "center" }}>

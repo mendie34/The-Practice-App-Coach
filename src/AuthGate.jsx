@@ -102,7 +102,8 @@ function AuthScreen({ mode, setMode, onSubmit, submitting, error }) {
   const isSignUp = mode === "signup";
   const canSubmit = email.trim() !== "" && password.length >= 6 && !submitting;
 
-  function handleSubmit() {
+  function handleSubmit(e) {
+    if (e && e.preventDefault) e.preventDefault();
     if (!canSubmit) return;
     onSubmit(email.trim(), password, remember);
   }
@@ -114,7 +115,7 @@ function AuthScreen({ mode, setMode, onSubmit, submitting, error }) {
         <img src={LOGO_COACH_SRC} alt="The Practice App — Coach" style={{ width: 150, height: 195, marginBottom: 10 }} />
         <div style={titleStyle}>THE PRACTICE APP</div>
       </div>
-      <div style={cardStyle}>
+      <form style={cardStyle} onSubmit={handleSubmit}>
         <div style={{ fontFamily: "'Bebas Neue', sans-serif", fontSize: 20, letterSpacing: 0.5 }}>
           {isSignUp ? "CREATE COACH ACCOUNT" : "LOG IN"}
         </div>
@@ -136,7 +137,6 @@ function AuthScreen({ mode, setMode, onSubmit, submitting, error }) {
           autoComplete={isSignUp ? "new-password" : "current-password"}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
           placeholder={isSignUp ? "At least 6 characters" : "Your password"}
           style={inputStyle}
         />
@@ -164,14 +164,14 @@ function AuthScreen({ mode, setMode, onSubmit, submitting, error }) {
 
         {error && <div style={errorStyle}>{error}</div>}
 
-        <button type="button" onClick={handleSubmit} disabled={!canSubmit} style={primaryButtonStyle(!canSubmit)}>
+        <button type="submit" disabled={!canSubmit} style={primaryButtonStyle(!canSubmit)}>
           {submitting ? "PLEASE WAIT…" : isSignUp ? "CREATE ACCOUNT" : "LOG IN"}
         </button>
 
         <button type="button" onClick={() => setMode(isSignUp ? "signin" : "signup")} style={linkButtonStyle}>
           {isSignUp ? "Already have an account? Log in" : "New here? Create a coach account"}
         </button>
-      </div>
+      </form>
     </div>
   );
 }
