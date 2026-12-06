@@ -1737,6 +1737,14 @@ export default function CoachApp({ uid, profile, onSignOut }) {
     refer: "dashboard",
   };
 
+  // Every screen opens at the top. The page itself scrolls, so without this a screen opened from
+  // far down the previous one (or reached with BACK) kept that scroll position.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [screen, selectedPlayerId, selectedSectionKey]);
+
   useEffect(() => {
     const unsub = watchCoachLinks(uid, { onRequests: setRequests, onRoster: setRoster });
     return unsub;
